@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>net_http Echo Server</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230969da'/%3E%3Ctext x='8' y='12' text-anchor='middle' font-family='monospace' font-size='11' fill='white'%3EE%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #656d76;
+      --accent: #0969da;
+      --accent-hover: #0550ae;
+      --ok-bg: #dafbe1;
+      --ok-text: #116329;
+      --err-bg: #ffebe9;
+      --err-text: #cf222e;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 1.5rem;
+      font-weight: 600;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04);
+    }
+
+    .form-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 14px;
+      font-size: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+      color: var(--text);
+      background: #fff;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.15);
+    }
+
+    button {
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: var(--bg);
+      border-color: var(--border);
+      color: var(--text);
+      font-weight: 500;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+    }
+
+    button.secondary:hover {
+      background: #eaeef2;
+    }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: start;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .echo-output {
+      font-family: var(--mono);
+      font-size: 0.95rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      min-height: 44px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .rtt-box {
+      text-align: right;
+      min-width: 140px;
+    }
+
+    .rtt-value {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 1.35rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+
+    .rtt-value.idle {
+      background: var(--bg);
+      color: var(--muted);
+    }
+
+    .error-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--err-bg);
+      color: var(--err-text);
+      font-size: 0.9rem;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .stat-num {
+      font-family: var(--mono);
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .history-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    td.mono {
+      font-family: var(--mono);
+      word-break: break-word;
+    }
+
+    td.num, th.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .empty-row {
+      text-align: center;
+      color: var(--muted);
+      padding: 20px;
+    }
+
+    @media (max-width: 600px) {
+      .form-row {
+        flex-direction: column;
+      }
+      .result-grid {
+        grid-template-columns: 1fr;
+      }
+      .rtt-box {
+        text-align: left;
+      }
+      .stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>google/net_http Echo Server</h1>
+      <p>Type a message below to POST it to <code>/api/echo</code> and measure the HTTP round-trip latency (RTT).</p>
+    </header>
+
+    <section class="card">
+      <form id="echo-form" class="form-row" autocomplete="off">
+        <input
+          id="message-input"
+          type="text"
+          placeholder="Enter text to echo..."
+          aria-label="Message to echo"
+          autofocus
+        />
+        <button id="send-btn" type="submit" class="primary">Send Echo</button>
+      </form>
+
+      <div id="error-banner" class="error-banner" role="alert"></div>
+
+      <div class="result-grid">
+        <div>
+          <div class="label">Echoed Response</div>
+          <div id="echo-output" class="echo-output">Waiting for input...</div>
+        </div>
+        <div class="rtt-box">
+          <div class="label">RTT Latency</div>
+          <div id="rtt-value" class="rtt-value idle">-- ms</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="stats">
+        <div class="stat">
+          <div class="label">Requests</div>
+          <div id="stat-count" class="stat-num">0</div>
+        </div>
+        <div class="stat">
+          <div class="label">Avg RTT</div>
+          <div id="stat-avg" class="stat-num">-- ms</div>
+        </div>
+        <div class="stat">
+          <div class="label">Min RTT</div>
+          <div id="stat-min" class="stat-num">-- ms</div>
+        </div>
+        <div class="stat">
+          <div class="label">Max RTT</div>
+          <div id="stat-max" class="stat-num">-- ms</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="history-header">
+        <h2>Request History</h2>
+        <button id="clear-btn" type="button" class="secondary">Clear</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Time</th>
+            <th>Echoed Text</th>
+            <th class="num">Bytes</th>
+            <th class="num">RTT (ms)</th>
+          </tr>
+        </thead>
+        <tbody id="history-body">
+          <tr>
+            <td colspan="5" class="empty-row">No echo requests sent yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("echo-form");
+    const input = document.getElementById("message-input");
+    const sendBtn = document.getElementById("send-btn");
+    const echoOutput = document.getElementById("echo-output");
+    const rttValue = document.getElementById("rtt-value");
+    const errorBanner = document.getElementById("error-banner");
+    const historyBody = document.getElementById("history-body");
+    const clearBtn = document.getElementById("clear-btn");
+
+    const statCount = document.getElementById("stat-count");
+    const statAvg = document.getElementById("stat-avg");
+    const statMin = document.getElementById("stat-min");
+    const statMax = document.getElementById("stat-max");
+
+    const rttSamples = [];
+    let requestSeq = 0;
+
+    function formatMs(ms) {
+      return `${ms.toFixed(2)} ms`;
+    }
+
+    function updateStats() {
+      const count = rttSamples.length;
+      statCount.textContent = String(count);
+      if (count === 0) {
+        statAvg.textContent = "-- ms";
+        statMin.textContent = "-- ms";
+        statMax.textContent = "-- ms";
+        return;
+      }
+      const sum = rttSamples.reduce((a, b) => a + b, 0);
+      const min = Math.min(...rttSamples);
+      const max = Math.max(...rttSamples);
+      statAvg.textContent = formatMs(sum / count);
+      statMin.textContent = formatMs(min);
+      statMax.textContent = formatMs(max);
+    }
+
+    function appendHistoryRow(seq, echoedText, byteLength, rttMs) {
+      if (seq === 1) {
+        historyBody.innerHTML = "";
+      }
+
+      const tr = document.createElement("tr");
+
+      const tdSeq = document.createElement("td");
+      tdSeq.className = "mono";
+      tdSeq.textContent = String(seq);
+
+      const tdTime = document.createElement("td");
+      tdTime.className = "mono";
+      tdTime.textContent = new Date().toLocaleTimeString();
+
+      const tdText = document.createElement("td");
+      tdText.className = "mono";
+      tdText.textContent = echoedText === "" ? "(empty)" : echoedText;
+
+      const tdBytes = document.createElement("td");
+      tdBytes.className = "mono num";
+      tdBytes.textContent = String(byteLength);
+
+      const tdRtt = document.createElement("td");
+      tdRtt.className = "mono num";
+      tdRtt.textContent = formatMs(rttMs);
+
+      tr.append(tdSeq, tdTime, tdText, tdBytes, tdRtt);
+      historyBody.prepend(tr);
+    }
+
+    function showError(message) {
+      errorBanner.textContent = message;
+      errorBanner.style.display = "block";
+    }
+
+    function clearError() {
+      errorBanner.textContent = "";
+      errorBanner.style.display = "none";
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearError();
+
+      const payload = input.value;
+      sendBtn.disabled = true;
+
+      try {
+        const startTime = performance.now();
+        const response = await fetch("/api/echo", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+          body: payload,
+          cache: "no-store",
+        });
+        const echoed = await response.text();
+        const rttMs = performance.now() - startTime;
+
+        if (!response.ok) {
+          throw new Error(`Server returned HTTP ${response.status}: ${echoed}`);
+        }
+
+        const byteLen = new TextEncoder().encode(echoed).length;
+        echoOutput.textContent = echoed === "" ? "(empty response)" : echoed;
+        rttValue.textContent = formatMs(rttMs);
+        rttValue.classList.remove("idle");
+
+        requestSeq += 1;
+        rttSamples.push(rttMs);
+        updateStats();
+        appendHistoryRow(requestSeq, echoed, byteLen, rttMs);
+
+        input.select();
+      } catch (err) {
+        showError(`Echo request failed: ${err.message}`);
+      } finally {
+        sendBtn.disabled = false;
+        input.focus();
+      }
+    });
+
+    clearBtn.addEventListener("click", () => {
+      rttSamples.length = 0;
+      requestSeq = 0;
+      updateStats();
+      echoOutput.textContent = "Waiting for input...";
+      rttValue.textContent = "-- ms";
+      rttValue.classList.add("idle");
+      clearError();
+      historyBody.innerHTML =
+        '<tr><td colspan="5" class="empty-row">No echo requests sent yet.</td></tr>';
+      input.focus();
+    });
+  </script>
+</body>
+</html>
